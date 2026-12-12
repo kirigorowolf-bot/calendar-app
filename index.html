@@ -174,10 +174,8 @@
 <body>
 <div id="toast" class="toast"></div>
 <div class="container">
-    <div class="month-tabs" id="month-tabs">
-        <div class="month-tab" data-month="november">Ноябрь 2026</div>
-        <div class="month-tab" data-month="december">Декабрь 2026</div>
-    </div>
+    <!-- Вкладки месяцев создаются скриптом из списка MONTHS (в начале скрипта ниже) -->
+    <div class="month-tabs" id="month-tabs"></div>
     
     <div class="form-group">
         <span class="input-title">Введите ваш код:</span>
@@ -225,7 +223,30 @@
 </div>
 <script>
     const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzPTujjJfHkRNuE-_chKl0kYxxE-usLak1KzTmTRtaRC2llT6bIu-fkUVdhXlddbys5/exec";
-    
+
+    // ==========================================================
+    // СПИСОК МЕСЯЦЕВ. Чтобы добавить или убрать месяц — правьте только его
+    // (и такой же список MONTH_SHEETS в apps-script/Raspisanie.gs).
+    //   key   — английское название месяца, тот же ключ, что в MONTH_SHEETS
+    //   label — подпись на вкладке
+    //   year, month — год и номер месяца (1–12); число дней и день недели
+    //                 первого числа считаются автоматически
+    // ==========================================================
+    const MONTHS = [
+        { key: "december", label: "Декабрь 2026", year: 2026, month: 12 },
+        { key: "january",  label: "Январь 2027",  year: 2027, month: 1 },
+        { key: "february", label: "Февраль 2027", year: 2027, month: 2 },
+    ];
+
+    function getMonthConfig(key) { return MONTHS.find(m => m.key === key) || MONTHS[0]; }
+
+    // Месяц по умолчанию: текущий, если он есть в списке, иначе первый в списке
+    function getDefaultMonthKey() {
+        const now = new Date();
+        const current = MONTHS.find(m => m.year === now.getFullYear() && m.month === now.getMonth() + 1);
+        return (current || MONTHS[0]).key;
+    }
+
     // --- ОПТИМИЗАЦИЯ 2: КЭШИРОВАНИЕ ДАННЫХ НА КЛИЕНТЕ ---
     let appCache = {};
 
@@ -252,7 +273,7 @@
     let globalGeneralData = {};
     let globalTgMap = {};
     let allGridElements = [];
-    let currentMonth = "november";
+    let currentMonth = getDefaultMonthKey();
     let authToken = "";
     let authFingerprint = "";
 
@@ -311,9 +332,21 @@ async function ensureAuth() {
     });
     // ---------------------------------------------
 
+    function renderMonthTabs() {
+        const tabs = document.getElementById('month-tabs');
+        tabs.innerHTML = '';
+        MONTHS.forEach(m => {
+            const tab = document.createElement('div');
+            tab.className = 'month-tab';
+            tab.setAttribute('data-month', m.key);
+            tab.innerText = m.label;
+            tabs.appendChild(tab);
+        });
+    }
+
     function initMonthFromHash() {
         const hash = window.location.hash.replace('#', '').toLowerCase();
-        if (['november', 'december'].includes(hash)) currentMonth = hash;
+        if (MONTHS.some(m => m.key === hash)) currentMonth = hash;
         updateActiveMonthTab();
     }
     
@@ -348,6 +381,7 @@ function updateUIForRole() {
     btnBooking.disabled = !(ok && val === 'а');
 }
     window.addEventListener('load', () => {
+    renderMonthTabs();
     initMonthFromHash();
     updateUIForRole();
 
@@ -523,15 +557,12 @@ function updateUIForRole() {
         
         const fragment = document.createDocumentFragment();
         
-        let totalDays = 31;
-        let firstDayIndex = 3;
-        let monthPrefix = ".07";
-        if (currentMonth === "november") {
-            totalDays = 30; firstDayIndex = 7; monthPrefix = ".11";
-        } else if (currentMonth === "december") {
-            totalDays = 31; firstDayIndex = 2; monthPrefix = ".12";
-        }
-        
+        // Число дней, день недели 1-го числа и суффикс даты ".ММ" — из списка MONTHS
+        const mc = getMonthConfig(currentMonth);
+        const totalDays = new Date(mc.year, mc.month, 0).getDate();
+        const firstDayIndex = new Date(mc.year, mc.month - 1, 1).getDay(); // 0 = воскресенье
+        const monthPrefix = "." + String(mc.month).padStart(2, '0');
+
         const startOffset = firstDayIndex === 0 ? 6 : firstDayIndex - 1;
         for (let i = 0; i < startOffset; i++) {
             const emptyCell = document.createElement('div');
